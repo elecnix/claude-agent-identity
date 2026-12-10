@@ -17,7 +17,7 @@ The plugin needs `bash` and `jq`.
 
 ## What it does
 
-A `SessionStart` hook runs on `startup` and `clear`. It prints JSON that adds one line to the session context:
+A `SessionStart` hook runs on `startup`, `resume`, `clear` and `compact`. On each of them it prints JSON that adds one line to the session context:
 
 ```json
 {
@@ -30,11 +30,13 @@ A `SessionStart` hook runs on `startup` and `clear`. It prints JSON that adds on
 
 The `cc-` prefix tells a Claude Code handle apart from a pi handle.
 
+A resumed session needs the hook as much as a new one. A session started with `--resume` has no handle file yet, so without the hook a status line that reads the file shows nothing.
+
 ## Keeping a handle stable
 
-The hook stores each handle in `~/.claude/handles/<session_id>`. A second run for the same session reads that file instead of drawing again. A draw that matches a stored handle is repeated, up to 10 times.
+The hook stores each handle in `~/.claude/handles/<session_id>`. A later run for the same session reads that file instead of drawing again, whatever its source, so a session keeps one handle across resume, clear and compact. A session that arrives at resume or compact without a file gets a newly minted handle. A draw that matches a stored handle is repeated, up to 10 times.
 
-The hook also creates a marker directory per session and start source. If you list the hook in more than one settings file, only the first run prints the line. The model sees the handle once.
+The hook also creates a marker directory per session and start source. If you list the hook in more than one settings file, only the first run prints the line for that source. The model sees the handle once per session and source.
 
 Set `CLAUDE_AGENT_IDENTITY_DIR` to store handles somewhere else.
 
@@ -43,6 +45,10 @@ Set `CLAUDE_AGENT_IDENTITY_DIR` to store handles somewhere else.
 - The hook adds a line to the context. It does not change the system prompt.
 - A session that already receives a handle another way, such as in a spawn prompt, sees two handles.
 - The draw is random. Two sessions on different machines can pick the same handle.
+
+## Development
+
+Run `tests/test-hook.sh`. It checks what the hook writes, that an existing handle survives resume and compact, that a duplicate copy stays silent, and that `hooks/hooks.json` registers the hook for all four sources.
 
 ## License
 
