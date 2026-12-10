@@ -5,15 +5,26 @@
 set -u
 
 dir="${CLAUDE_AGENT_IDENTITY_DIR:-$HOME/.claude/handles}"
-mkdir -p "$dir"
+markers="$dir/.announced"
+mkdir -p "$dir" "$markers"
 
 input=$(cat)
 sid=$(jq -r '.session_id // empty' <<<"$input" 2>/dev/null)
 source=$(jq -r '.source // "startup"' <<<"$input" 2>/dev/null)
 [ -n "$sid" ] || exit 0
 
-# A second copy of this hook (user and project settings both list it) exits silent.
-mkdir "$dir/$sid.$source.announced" 2>/dev/null || exit 0
+# Two copies of this hook (user and project settings both list it) fire for one
+# event within a moment of each other. A marker per session, source and short
+# time window makes the second copy exit silent, while a later event, such as a
+# second compaction, still reaches the model after its context was replaced.
+window="${CLAUDE_AGENT_IDENTITY_WINDOW:-5}"
+[[ "$window" =~ ^[1-9][0-9]*$ ]] || window=5
+mkdir "$markers/$sid.$source.$(( $(date +%s) / window ))" 2>/dev/null || exit 0
+
+# Markers only matter for moments, so drop the ones old sessions left behind,
+# including the flat markers the first release wrote.
+find "$markers" -mindepth 1 -maxdepth 1 -type d -mtime +7 -empty -delete 2>/dev/null
+find "$dir" -mindepth 1 -maxdepth 1 -type d -name '*.announced' -mtime +7 -empty -delete 2>/dev/null
 
 file="$dir/$sid"
 if [ ! -s "$file" ]; then
