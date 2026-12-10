@@ -10,9 +10,9 @@ check() { # description, command...
   if "$@"; then echo "ok   $desc"; else echo "FAIL $desc"; fail=1; fi
 }
 
-run_hook() { # session_id source
+run_hook() { # session_id source; reads $window, default 5
   jq -n --arg s "$1" --arg src "$2" '{session_id: $s, source: $src}' |
-    CLAUDE_AGENT_IDENTITY_DIR="$dir" "$hook"
+    CLAUDE_AGENT_IDENTITY_DIR="$dir" CLAUDE_AGENT_IDENTITY_WINDOW="${window:-5}" "$hook"
 }
 
 context() { jq -r '.hookSpecificOutput.additionalContext' <<<"$1"; }
@@ -55,11 +55,35 @@ done
 rm -rf "$dir"
 
 new_dir
+window=1000   # two copies of one event land inside one window
 run_hook sid-dup resume >/dev/null
 second=$(run_hook sid-dup resume)
-check "second copy for the same source exits silent" test -z "$second"
+check "second copy of the hook in one event exits silent" test -z "$second"
 other=$(run_hook sid-dup compact)
 check "another source for the same session still prints" test -n "$other"
+rm -rf "$dir"
+
+new_dir
+window=1      # a 1.1 s gap crosses into the next window, like a later event
+out1=$(run_hook sid-compact compact)
+sleep 1.1
+out2=$(run_hook sid-compact compact)
+handle=$(cat "$dir/sid-compact")
+check "first compaction reports the handle" \
+  test "$(context "$out1")" = "Your agent handle is $handle."
+check "second compaction reports the handle again" \
+  test "$(context "$out2")" = "Your agent handle is $handle."
+rm -rf "$dir"
+
+new_dir
+mkdir -p "$dir/.announced/oldsid.startup.1" "$dir/oldsid.startup.announced"
+touch -t 202401010000 "$dir/.announced/oldsid.startup.1" "$dir/oldsid.startup.announced"
+run_hook sid-clean startup >/dev/null
+check "an old marker is removed" test ! -e "$dir/.announced/oldsid.startup.1"
+check "an old flat marker is removed" test ! -e "$dir/oldsid.startup.announced"
+check "the run keeps its handle file" test -s "$dir/sid-clean"
+check "the run leaves its own marker" \
+  test -n "$(find "$dir/.announced" -mindepth 1 -maxdepth 1 -type d -name 'sid-clean.startup.*')"
 rm -rf "$dir"
 
 exit "$fail"

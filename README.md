@@ -36,7 +36,7 @@ A resumed session needs the hook as much as a new one. A session started with `-
 
 The hook stores each handle in `~/.claude/handles/<session_id>`. A later run for the same session reads that file instead of drawing again, whatever its source, so a session keeps one handle across resume, clear and compact. A session that arrives at resume or compact without a file gets a newly minted handle. A draw that matches a stored handle is repeated, up to 10 times.
 
-The hook also creates a marker directory per session and start source. If you list the hook in more than one settings file, only the first run prints the line for that source. The model sees the handle once per session and source.
+The hook also creates a marker directory per session, start source and five-second window. If you list the hook in more than one settings file, the copies that fire for one event share a marker, so only the first prints the line. A later event, such as a second compaction, falls in a new window and prints the handle again, because a compaction replaces the context that carried it. Markers older than a week are removed at each run. Set `CLAUDE_AGENT_IDENTITY_WINDOW` to change the window length in seconds.
 
 Set `CLAUDE_AGENT_IDENTITY_DIR` to store handles somewhere else.
 
@@ -48,7 +48,7 @@ Set `CLAUDE_AGENT_IDENTITY_DIR` to store handles somewhere else.
 
 ## Development
 
-Run `tests/test-hook.sh`. It checks what the hook writes, that an existing handle survives resume and compact, that a duplicate copy stays silent, and that `hooks/hooks.json` registers the hook for all four sources.
+Run `tests/test-hook.sh`. It checks what the hook writes, that an existing handle survives resume and compact, and that a duplicate copy stays silent. It also checks that two compactions in one session each report the handle, that old markers are removed, and that `hooks/hooks.json` registers the hook for all four sources.
 
 ## License
 
